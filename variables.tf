@@ -864,6 +864,23 @@ variable "autoscaling_groups" {
     error_message = "instance_refresh: auto_rollback needs a launch template version that is a number and an image_id that is not resolve:ssm:."
   }
 
+  # What a group cannot have when its template takes the image from a parameter:
+  # https://docs.aws.amazon.com/autoscaling/ec2/userguide/using-systems-manager-parameters.html#using-systems-manager-parameters-limitations
+  validation {
+    condition     = alltrue([for g in values(var.autoscaling_groups) : !startswith(try(g.launch_template.image_id, ""), "resolve:ssm:") || g.warm_pool == null])
+    error_message = "A group cannot have a warm_pool when its launch template has resolve:ssm: in image_id. Give the id of the image."
+  }
+
+  validation {
+    condition     = alltrue([for g in values(var.autoscaling_groups) : !startswith(try(g.launch_template.image_id, ""), "resolve:ssm:") || !(g.instance_refresh.enabled && g.instance_refresh.skip_matching)])
+    error_message = "instance_refresh: skip_matching cannot be used when the launch template has resolve:ssm: in image_id. Give the id of the image."
+  }
+
+  validation {
+    condition     = alltrue([for g in values(var.autoscaling_groups) : !startswith(try(g.launch_template.image_id, ""), "resolve:ssm:") || g.mixed_instances_policy == null || (g.launch_template.instance_requirements == null && alltrue([for o in try(g.mixed_instances_policy.overrides, []) : o.instance_requirements == null]))])
+    error_message = "A group with mixed_instances_policy cannot choose its instance types by instance_requirements when its launch template has resolve:ssm: in image_id. Give the id of the image."
+  }
+
   validation {
     condition     = alltrue([for g in values(var.autoscaling_groups) : !(g.instance_refresh.auto_rollback || g.instance_refresh.skip_matching) || alltrue([for r in g.mixed_instances_policy == null ? [] : [for o in g.mixed_instances_policy.overrides : o.instance_requirements] : r == null])])
     error_message = "instance_refresh: AWS takes neither auto_rollback nor skip_matching for a group whose overrides have instance_requirements."

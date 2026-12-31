@@ -1,6 +1,11 @@
-# The current Amazon Linux 2023 image for arm64, whose id AWS publishes as a public parameter.
-data "aws_ssm_parameter" "al2023" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+# The newest Amazon Linux 2023 image, for the processor of the instance type.
+module "ami" {
+  source  = "libre-devops/ami-calculator/aws"
+  version = "~> 6.0"
+
+  images = {
+    "AmazonLinux2023" = { instance_type = "t4g.nano" }
+  }
 }
 
 # The zones of the region that every account has: Local Zones, which are opted in to, are left out.
@@ -68,7 +73,7 @@ module "autoscaling_group" {
       vpc_zone_identifier = values(module.vpc.subnet_ids)
 
       launch_template = {
-        image_id               = data.aws_ssm_parameter.al2023.insecure_value
+        image_id               = module.ami.ids["AmazonLinux2023"]
         instance_type          = "t4g.nano"
         vpc_security_group_ids = [module.security_group.ids[local.group_name]]
       }

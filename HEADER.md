@@ -75,6 +75,19 @@ With 90 and 100 percent a small group
 [starts the new instance first](https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_RefreshPreferences.html),
 and so has one more than its desired capacity for a while.
 
+### The image
+
+[terraform-aws-ami-calculator](https://github.com/libre-devops/terraform-aws-ami-calculator) finds the image of an
+operating system by its short name. Its `ids` give the newest image at each plan, so a new image is a new version
+of the template and an instance refresh. Its `launch_template_image_ids` give `resolve:ssm:` and the vendor's
+parameter: a new instance then gets the newest image, and the running ones stay as they are.
+
+A group whose template has `resolve:ssm:`
+[cannot have](https://docs.aws.amazon.com/autoscaling/ec2/userguide/using-systems-manager-parameters.html#using-systems-manager-parameters-limitations)
+a warm pool, `instance_requirements` with `mixed_instances_policy`, or an instance refresh with `skip_matching`.
+The module refuses those at plan, and `auto_rollback` too. It also needs `root_block_device.device_name`,
+which the calculator gives as `root_device_names`.
+
 ### Tags
 
 The group's tags [reach its instances and not their volumes](https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-tagging.html).
@@ -165,7 +178,7 @@ module "autoscaling_group" {
       target_group_arns   = [module.lb.target_group_arns[local.target_group_name]]
 
       launch_template = {
-        image_id               = data.aws_ssm_parameter.al2023.insecure_value
+        image_id               = module.ami.ids["AmazonLinux2023"]
         instance_type          = "t4g.small"
         vpc_security_group_ids = [module.security_group.ids[local.group_name]]
         iam_instance_profile   = module.iam_role.instance_profile_names[local.role_name]

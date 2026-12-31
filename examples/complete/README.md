@@ -63,10 +63,15 @@ The plan warns that the VPC has no flow log, which a test VPC can do without.
 ```hcl
 data "aws_partition" "current" {}
 
-# The current Amazon Linux 2023 image for arm64, whose id AWS publishes as a public parameter. A newer
-# image starts an instance refresh at the next apply: put an image id in image_id to stay on one.
-data "aws_ssm_parameter" "al2023" {
-  name = "/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64"
+# The newest Amazon Linux 2023 image, for the processor of the instance type. A newer image starts
+# an instance refresh at the next apply: give the image a name here to stay on one.
+module "ami" {
+  source  = "libre-devops/ami-calculator/aws"
+  version = "~> 6.0"
+
+  images = {
+    "AmazonLinux2023" = { instance_type = "t4g.nano" }
+  }
 }
 
 # The zones of the region that every account has: Local Zones, which are opted in to, are left out.
@@ -190,13 +195,13 @@ module "autoscaling_group" {
       vpc_zone_identifier = module.vpc.subnet_ids_by_route_table["${local.vpc_name}/private"]
 
       launch_template = {
-        image_id               = data.aws_ssm_parameter.al2023.insecure_value
+        image_id               = module.ami.ids["AmazonLinux2023"]
         instance_type          = "t4g.nano"
         vpc_security_group_ids = [module.security_group.ids[local.group_name]]
         iam_instance_profile   = module.iam_role.instance_profile_names[local.role_name]
 
         # Given, so that nothing about the image has to be read while other parts of the stack change.
-        root_block_device = { device_name = "/dev/xvda" }
+        root_block_device = { device_name = module.ami.root_device_names["AmazonLinux2023"] }
 
         # Every instance gets an empty one of its own, which goes when the instance does.
         block_device_mappings = [
@@ -269,6 +274,7 @@ module "autoscaling_group" {
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
+| <a name="module_ami"></a> [ami](#module\_ami) | libre-devops/ami-calculator/aws | ~> 6.0 |
 | <a name="module_autoscaling_group"></a> [autoscaling\_group](#module\_autoscaling\_group) | ../../ | n/a |
 | <a name="module_iam_role"></a> [iam\_role](#module\_iam\_role) | libre-devops/iam-role/aws | ~> 6.0 |
 | <a name="module_security_group"></a> [security\_group](#module\_security\_group) | libre-devops/security-group/aws | ~> 6.0 |
@@ -281,7 +287,6 @@ module "autoscaling_group" {
 | ---- | ---- |
 | [aws_availability_zones.available](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/availability_zones) | data source |
 | [aws_partition.current](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/partition) | data source |
-| [aws_ssm_parameter.al2023](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/data-sources/ssm_parameter) | data source |
 
 ## Inputs
 

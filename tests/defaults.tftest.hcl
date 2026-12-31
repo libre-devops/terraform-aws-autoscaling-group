@@ -1961,6 +1961,107 @@ run "refuses_a_parameter_without_a_device_name" {
   expect_failures = [var.autoscaling_groups]
 }
 
+run "refuses_a_parameter_with_a_warm_pool" {
+  command = plan
+
+  variables {
+    autoscaling_groups = {
+      "asg-ldo-euw2-tst-001" = {
+        min_size            = 1
+        max_size            = 3
+        vpc_zone_identifier = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+        launch_template = {
+          image_id               = "resolve:ssm:/web/image"
+          instance_type          = "t4g.nano"
+          vpc_security_group_ids = ["sg-0123456789abcdef0"]
+          iam_instance_profile   = "role-ldo-tst-web"
+          root_block_device      = { device_name = "/dev/xvda" }
+        }
+        warm_pool = {}
+      }
+    }
+  }
+
+  expect_failures = [var.autoscaling_groups]
+}
+
+run "refuses_a_parameter_with_skip_matching" {
+  command = plan
+
+  variables {
+    autoscaling_groups = {
+      "asg-ldo-euw2-tst-001" = {
+        min_size            = 1
+        max_size            = 3
+        vpc_zone_identifier = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+        launch_template = {
+          image_id               = "resolve:ssm:/web/image"
+          instance_type          = "t4g.nano"
+          vpc_security_group_ids = ["sg-0123456789abcdef0"]
+          iam_instance_profile   = "role-ldo-tst-web"
+          root_block_device      = { device_name = "/dev/xvda" }
+        }
+        instance_refresh = { skip_matching = true }
+      }
+    }
+  }
+
+  expect_failures = [var.autoscaling_groups]
+}
+
+run "refuses_a_parameter_with_instance_requirements" {
+  command = plan
+
+  variables {
+    autoscaling_groups = {
+      "asg-ldo-euw2-tst-001" = {
+        min_size            = 1
+        max_size            = 3
+        vpc_zone_identifier = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+        launch_template = {
+          image_id               = "resolve:ssm:/web/image"
+          vpc_security_group_ids = ["sg-0123456789abcdef0"]
+          iam_instance_profile   = "role-ldo-tst-web"
+          root_block_device      = { device_name = "/dev/xvda" }
+        }
+        mixed_instances_policy = { overrides = [{ instance_requirements = { memory_mib = { min = 2048, max = 8192 }, vcpu_count = { min = 2 } } }] }
+      }
+    }
+  }
+
+  expect_failures = [var.autoscaling_groups]
+}
+
+run "allows_a_parameter_with_skip_matching_when_refresh_is_off" {
+  command = plan
+
+  variables {
+    autoscaling_groups = {
+      "asg-ldo-euw2-tst-001" = {
+        min_size            = 1
+        max_size            = 3
+        vpc_zone_identifier = ["subnet-0123456789abcdef0", "subnet-0123456789abcdef1"]
+        launch_template = {
+          image_id               = "resolve:ssm:/web/image"
+          instance_type          = "t4g.nano"
+          vpc_security_group_ids = ["sg-0123456789abcdef0"]
+          iam_instance_profile   = "role-ldo-tst-web"
+          root_block_device      = { device_name = "/dev/xvda" }
+        }
+        instance_refresh = { enabled = false, skip_matching = true }
+      }
+    }
+  }
+
+  # The module's own warning for a group that does not follow its template.
+  expect_failures = [check.groups_follow_their_template]
+
+  assert {
+    condition     = length(aws_autoscaling_group.this["asg-ldo-euw2-tst-001"].instance_refresh) == 0
+    error_message = "With the refresh off there is nothing for skip_matching to clash with."
+  }
+}
+
 run "refuses_a_type_and_requirements" {
   command = plan
 
