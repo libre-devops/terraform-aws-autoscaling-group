@@ -120,6 +120,12 @@ AWS managed key needs nothing.
 User data is clear text in the state and anything on an instance can read it. Keep secrets in
 [Secrets Manager](https://github.com/libre-devops/terraform-aws-secrets-manager-secret) and let the role read them.
 
+### The first group of an account
+
+AWS makes the service-linked role `AWSServiceRoleForAutoScaling`
+[when an account creates its first group](https://docs.aws.amazon.com/autoscaling/ec2/userguide/autoscaling-service-linked-role.html).
+That group's first launch can fail with `Authentication Failure`, and the apply with it. Apply again.
+
 ### Cost
 
 A group [costs nothing itself](https://aws.amazon.com/ec2/autoscaling/pricing/). Its instances and their volumes

@@ -60,7 +60,9 @@ module "autoscaling_group" {
   source = "../../"
 
   autoscaling_groups = {
-    "asg-${var.short}-${var.loc}-${terraform.workspace}-001" = {
+    # The name of a group and of its launch template is unique in an account and Region, and the
+    # complete example has -001.
+    "asg-${var.short}-${var.loc}-${terraform.workspace}-min-001" = {
       min_size            = 1
       max_size            = 1
       vpc_zone_identifier = values(module.vpc.subnet_ids)
