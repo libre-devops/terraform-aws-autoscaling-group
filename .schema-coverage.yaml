@@ -1,0 +1,44 @@
+# Provider arguments and blocks this module deliberately does not expose.
+#
+# `just schema-coverage` (and CI) compares every resource in the module with the provider schema and
+# fails on any argument or block the module does not set, any deprecated or removed one it still
+# sets, and a missing timeouts block. A deprecated argument that is left out is not a gap. A gap
+# left on purpose is listed here with the reason, so the decision is reviewed in the pull request.
+# path is the resource type, then the argument or block, with nested blocks separated by dots. An
+# entry that no longer matches a gap fails the check too.
+
+exclusions:
+  - path: aws_autoscaling_group.launch_configuration
+    reason: >-
+      The older way to describe the instances, which takes no new instance types and which newer
+      accounts cannot make. This module works with launch templates only.
+  - path: aws_autoscaling_group.name_prefix
+    reason: >-
+      A group is named after its key in the map, so that every output can be keyed by it.
+  - path: aws_launch_template.name_prefix
+    reason: >-
+      A template has the name of its group.
+  - path: aws_launch_template.vpc_security_group_ids
+    reason: >-
+      AWS refuses it beside a network interface, and this module always writes one, because only
+      there can a public address be refused. The input of the same name goes into that interface.
+  - path: aws_launch_template.security_group_names
+    reason: >-
+      Takes security groups by name, for the default VPC only, and AWS refuses it beside a network
+      interface as well.
+  - path: aws_launch_template.network_interfaces.subnet_id
+    reason: >-
+      The group decides the subnet of each instance, from vpc_zone_identifier.
+  - path: aws_launch_template.instance_market_options.spot_options.block_duration_minutes
+    reason: >-
+      AWS has deprecated it.
+  - path: aws_launch_template.instance_market_options.spot_options.instance_interruption_behavior
+    reason: >-
+      Stop and hibernate need a persistent request, which an Auto Scaling group does not take, and
+      terminate is the default.
+  - path: aws_launch_template.instance_market_options.spot_options.spot_instance_type
+    reason: >-
+      An Auto Scaling group takes one-time requests only, and that is the default.
+  - path: aws_launch_template.instance_market_options.spot_options.valid_until
+    reason: >-
+      It is for persistent requests, which an Auto Scaling group does not take.
