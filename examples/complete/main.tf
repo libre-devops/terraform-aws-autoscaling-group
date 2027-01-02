@@ -45,7 +45,7 @@ locals {
   group_name      = "secgrp-${var.short}-${var.loc}-${terraform.workspace}-asg-complete"
   lb_group        = "secgrp-${var.short}-${var.loc}-${terraform.workspace}-asg-complete-alb"
 
-  private_subnets = module.vpc.subnet_ids_by_route_table["${local.vpc_name}/private"]
+  private_subnets = module.vpc.subnet_ids_by_vpc[local.vpc_name]
 }
 
 module "tags" {
@@ -69,7 +69,7 @@ module "tags" {
 
 module "vpc" {
   source  = "libre-devops/vpc/aws"
-  version = "~> 6.0"
+  version = "~> 6.2"
 
   region = local.region
   tags   = module.tags.tags

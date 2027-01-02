@@ -333,7 +333,7 @@ module "autoscaling_group" {
     (local.asg_name) = {
       min_size            = 2
       max_size            = 6
-      vpc_zone_identifier = module.vpc.subnet_ids_by_route_table["${local.vpc_name}/private"]
+      vpc_zone_identifier = module.vpc.subnet_ids_by_vpc[local.vpc_name]
       target_group_arns   = [module.lb.target_group_arns[local.target_group_name]]
 
       launch_template = {
