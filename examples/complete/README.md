@@ -71,8 +71,8 @@ The image is the one [the public parameter](https://docs.aws.amazon.com/linux/al
 newer image starts an instance refresh at the next apply: give `images` in the `ami` module a name to stay on
 one.
 
-The plan warns that each endpoint is in one Availability Zone, that the VPC has no flow log, and that the load
-balancer keeps no access logs and is not protected from deletion. A test can do without all of it.
+The plan warns that each endpoint is in one Availability Zone, and that the load balancer keeps no access logs
+and is not protected from deletion. A test can do without all of it.
 
 [![Terraform Registry](https://img.shields.io/badge/registry-libre--devops-7B42BC?logo=terraform&logoColor=white)](https://registry.terraform.io/namespaces/libre-devops)
 
