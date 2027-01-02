@@ -1,5 +1,6 @@
-# Plan-time tests for the module. The aws provider is mocked, so no credentials and no cloud calls
-# are needed:
+# Plan-time tests for the module, on launch templates that bring their own instance profile. What the
+# module makes for the instances is in made_for_a_group.tftest.hcl. The aws provider is mocked, so no
+# credentials and no cloud calls are needed:
 #   terraform init -backend=false && terraform test
 
 mock_provider "aws" {
@@ -54,8 +55,6 @@ run "secure_by_default" {
     }
   }
 
-  expect_failures = [check.instances_have_profiles]
-
   assert {
     condition     = aws_launch_template.this["asg-ldo-euw2-tst-001"].metadata_options[0].http_tokens == "required" && aws_launch_template.this["asg-ldo-euw2-tst-001"].metadata_options[0].http_endpoint == "enabled" && aws_launch_template.this["asg-ldo-euw2-tst-001"].metadata_options[0].http_put_response_hop_limit == 1 && aws_launch_template.this["asg-ldo-euw2-tst-001"].metadata_options[0].instance_metadata_tags == "disabled" && aws_launch_template.this["asg-ldo-euw2-tst-001"].metadata_options[0].http_protocol_ipv6 == "disabled"
     error_message = "The metadata service should take IMDSv2 only, one hop away, with no tags in it."
@@ -72,8 +71,8 @@ run "secure_by_default" {
   }
 
   assert {
-    condition     = aws_launch_template.this["asg-ldo-euw2-tst-001"].key_name == null && aws_launch_template.this["asg-ldo-euw2-tst-001"].user_data == null && length(aws_launch_template.this["asg-ldo-euw2-tst-001"].iam_instance_profile) == 0 && length(aws_launch_template.this["asg-ldo-euw2-tst-001"].monitoring) == 0 && aws_launch_template.this["asg-ldo-euw2-tst-001"].disable_api_termination == false && aws_launch_template.this["asg-ldo-euw2-tst-001"].disable_api_stop == false
-    error_message = "There should be no key, no user data, no profile and no detailed monitoring."
+    condition     = aws_launch_template.this["asg-ldo-euw2-tst-001"].key_name == null && aws_launch_template.this["asg-ldo-euw2-tst-001"].user_data == null && length(aws_launch_template.this["asg-ldo-euw2-tst-001"].monitoring) == 0 && aws_launch_template.this["asg-ldo-euw2-tst-001"].disable_api_termination == false && aws_launch_template.this["asg-ldo-euw2-tst-001"].disable_api_stop == false
+    error_message = "There should be no key, no user data and no detailed monitoring."
   }
 
   assert {
@@ -129,6 +128,7 @@ run "tags" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           tag_specifications     = { volume = { Disk = "yes" }, network-interface = {} }
         }
       }
@@ -172,6 +172,7 @@ run "tags_all_in_the_template" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -198,6 +199,7 @@ run "a_name_of_its_own" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -270,6 +272,7 @@ run "template_version_pinned" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -299,6 +302,7 @@ run "mixed_instances" {
           image_id               = "ami-0123456789abcdef0"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -341,6 +345,7 @@ run "instances_by_requirements" {
           image_id               = "ami-0123456789abcdef0"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -365,6 +370,7 @@ run "template_by_requirements" {
           image_id               = "ami-0123456789abcdef0"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           instance_requirements  = { memory_mib = { min = 2048, max = 8192 }, vcpu_count = { min = 2 }, cpu_manufacturers = ["amazon-web-services"], burstable_performance = "included", baseline_ebs_bandwidth_mbps = { min = 500 } }
         }
       }
@@ -404,6 +410,7 @@ run "instance_refresh_settings" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -430,6 +437,7 @@ run "maintenance_policy" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -463,6 +471,7 @@ run "target_groups" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -489,6 +498,7 @@ run "classic_load_balancers" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -515,6 +525,7 @@ run "traffic_sources" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -546,6 +557,7 @@ run "vpc_lattice_only" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -574,6 +586,7 @@ run "health_checks_given" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -600,6 +613,7 @@ run "metrics_off" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -626,6 +640,7 @@ run "metrics_chosen" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -652,6 +667,7 @@ run "warm_pool" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           hibernation            = true
         }
       }
@@ -709,6 +725,7 @@ run "group_arguments" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -749,6 +766,7 @@ run "zones_instead_of_subnets" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -775,6 +793,7 @@ run "template_arguments" {
           instance_type                        = "t4g.nano"
           vpc_security_group_ids               = ["sg-0123456789abcdef0"]
           iam_instance_profile                 = "role-ldo-tst-web"
+          role                                 = { create = false }
           description                          = "Web servers"
           update_default_version               = false
           disable_api_stop                     = true
@@ -834,6 +853,7 @@ run "default_version_given" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           default_version        = 3
         }
       }
@@ -860,6 +880,7 @@ run "instance_profile_by_arn" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "arn:aws:iam::111122223333:instance-profile/web"
+          role                   = { create = false }
         }
       }
     }
@@ -885,6 +906,7 @@ run "instance_profile_by_name" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -910,6 +932,7 @@ run "metadata_service_off" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           metadata_options       = { http_endpoint = "disabled" }
         }
       }
@@ -936,6 +959,7 @@ run "metadata_for_containers" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           metadata_options       = { http_put_response_hop_limit = 2, http_protocol_ipv6 = "enabled", instance_metadata_tags = "enabled" }
         }
       }
@@ -962,6 +986,7 @@ run "spot_template" {
           instance_type           = "t4g.nano"
           vpc_security_group_ids  = ["sg-0123456789abcdef0"]
           iam_instance_profile    = "role-ldo-tst-web"
+          role                    = { create = false }
           instance_market_options = { spot_options = { max_price = "0.005" } }
         }
       }
@@ -988,6 +1013,7 @@ run "volumes" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { device_name = "/dev/sda1", volume_size = 20, iops = 4000, throughput = 250, kms_key_id = "arn:aws:kms:eu-west-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab", volume_initialization_rate = 100, delete_on_termination = false }
           block_device_mappings = [
             { device_name = "/dev/sdf", ebs = { volume_size = 500, volume_type = "st1", delete_on_termination = false } },
@@ -1035,6 +1061,7 @@ run "image_from_a_parameter" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { device_name = "/dev/xvda" }
         }
       }
@@ -1061,6 +1088,7 @@ run "user_data_plain" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           user_data              = "#!/bin/bash\necho hello\n"
         }
       }
@@ -1087,6 +1115,7 @@ run "user_data_encoded" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           user_data_base64       = base64encode("#!/bin/bash")
         }
       }
@@ -1112,6 +1141,7 @@ run "network_interface_settings" {
           image_id             = "ami-0123456789abcdef0"
           instance_type        = "t4g.nano"
           iam_instance_profile = "role-ldo-tst-web"
+          role                 = { create = false }
           network_interfaces = [{
             description                       = "web"
             security_groups                   = ["sg-0aaaaaaaaaaaaaaaa"]
@@ -1152,6 +1182,7 @@ run "several_network_interfaces" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           network_interfaces     = [{}, { network_card_index = 1, interface_type = "efa-only", device_index = 3 }]
         }
       }
@@ -1182,6 +1213,7 @@ run "network_interface_made_elsewhere" {
           image_id             = "ami-0123456789abcdef0"
           instance_type        = "t4g.nano"
           iam_instance_profile = "role-ldo-tst-web"
+          role                 = { create = false }
           network_interfaces   = [{ network_interface_id = "eni-0123456789abcdef0" }]
         }
       }
@@ -1239,6 +1271,7 @@ run "scaling_policies" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1317,6 +1350,7 @@ run "predictive_scaling" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1351,6 +1385,7 @@ run "schedules" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1386,6 +1421,7 @@ run "lifecycle_hooks" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1425,6 +1461,7 @@ run "region" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1451,6 +1488,7 @@ run "outputs" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1487,6 +1525,7 @@ run "warns_about_imdsv1" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           metadata_options       = { http_tokens = "optional" }
         }
       }
@@ -1510,6 +1549,7 @@ run "warns_about_a_plain_root_volume" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { encrypted = false }
         }
       }
@@ -1533,6 +1573,7 @@ run "warns_about_a_plain_volume" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf", ebs = { volume_size = 10, encrypted = false } }]
         }
       }
@@ -1556,6 +1597,7 @@ run "warns_about_public_addresses" {
           instance_type               = "t4g.nano"
           vpc_security_group_ids      = ["sg-0123456789abcdef0"]
           iam_instance_profile        = "role-ldo-tst-web"
+          role                        = { create = false }
           associate_public_ip_address = true
         }
       }
@@ -1584,6 +1626,7 @@ run "warns_about_ssh_keys" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           key_name               = "craft"
         }
       }
@@ -1612,6 +1655,7 @@ run "warns_about_one_zone" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1635,6 +1679,7 @@ run "warns_without_instance_refresh" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1697,6 +1742,7 @@ run "refuses_a_name_a_template_cannot_have" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1720,6 +1766,7 @@ run "refuses_two_templates" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1776,6 +1823,7 @@ run "refuses_an_unknown_version" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1798,6 +1846,7 @@ run "refuses_a_minimum_over_the_maximum" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1821,6 +1870,7 @@ run "refuses_a_desired_capacity_out_of_range" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1842,6 +1892,7 @@ run "refuses_no_subnets" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1865,6 +1916,7 @@ run "refuses_subnets_and_zones" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1887,6 +1939,7 @@ run "refuses_a_subnet_name" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1909,6 +1962,7 @@ run "refuses_a_zone_id" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1931,6 +1985,7 @@ run "refuses_an_image_name" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1953,6 +2008,7 @@ run "refuses_a_parameter_without_a_device_name" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -1975,6 +2031,7 @@ run "refuses_a_parameter_with_a_warm_pool" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { device_name = "/dev/xvda" }
         }
         warm_pool = {}
@@ -1999,6 +2056,7 @@ run "refuses_a_parameter_with_skip_matching" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { device_name = "/dev/xvda" }
         }
         instance_refresh = { skip_matching = true }
@@ -2022,6 +2080,7 @@ run "refuses_a_parameter_with_instance_requirements" {
           image_id               = "resolve:ssm:/web/image"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { device_name = "/dev/xvda" }
         }
         mixed_instances_policy = { overrides = [{ instance_requirements = { memory_mib = { min = 2048, max = 8192 }, vcpu_count = { min = 2 } } }] }
@@ -2046,6 +2105,7 @@ run "allows_a_parameter_with_skip_matching_when_refresh_is_off" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { device_name = "/dev/xvda" }
         }
         instance_refresh = { enabled = false, skip_matching = true }
@@ -2076,6 +2136,7 @@ run "refuses_a_type_and_requirements" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           instance_requirements  = { memory_mib = { min = 2048, max = 8192 }, vcpu_count = { min = 2 }, cpu_manufacturers = ["amazon-web-services"], burstable_performance = "included", baseline_ebs_bandwidth_mbps = { min = 500 } }
         }
       }
@@ -2098,6 +2159,7 @@ run "refuses_no_type" {
           image_id               = "ami-0123456789abcdef0"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2120,6 +2182,7 @@ run "refuses_no_type_in_an_override" {
           image_id               = "ami-0123456789abcdef0"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2142,6 +2205,7 @@ run "refuses_a_type_without_a_size" {
           instance_type          = "t4g"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2165,6 +2229,7 @@ run "refuses_an_override_type_without_a_size" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2187,6 +2252,7 @@ run "refuses_no_network_interfaces" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           network_interfaces     = []
         }
       }
@@ -2209,6 +2275,7 @@ run "refuses_no_security_groups" {
           image_id             = "ami-0123456789abcdef0"
           instance_type        = "t4g.nano"
           iam_instance_profile = "role-ldo-tst-web"
+          role                 = { create = false }
         }
       }
     }
@@ -2231,6 +2298,7 @@ run "refuses_a_security_group_name" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["web"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2253,6 +2321,7 @@ run "refuses_a_public_address_on_several_interfaces" {
           instance_type               = "t4g.nano"
           vpc_security_group_ids      = ["sg-0123456789abcdef0"]
           iam_instance_profile        = "role-ldo-tst-web"
+          role                        = { create = false }
           associate_public_ip_address = true
           network_interfaces          = [{}, {}]
         }
@@ -2277,6 +2346,7 @@ run "refuses_two_interfaces_in_one_place" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           network_interfaces     = [{}, { device_index = 0 }]
         }
       }
@@ -2300,6 +2370,7 @@ run "refuses_a_role_arn" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "arn:aws:iam::111122223333:role/web"
+          role                   = { create = false }
         }
       }
     }
@@ -2322,6 +2393,7 @@ run "refuses_an_unknown_metadata_endpoint" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           metadata_options       = { http_endpoint = "on" }
         }
       }
@@ -2345,6 +2417,7 @@ run "refuses_unknown_http_tokens" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           metadata_options       = { http_tokens = "yes" }
         }
       }
@@ -2368,6 +2441,7 @@ run "refuses_a_hop_limit_of_65" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           metadata_options       = { http_put_response_hop_limit = 65 }
         }
       }
@@ -2391,6 +2465,7 @@ run "refuses_two_sorts_of_user_data" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           user_data              = "#!/bin/bash"
           user_data_base64       = base64encode("#!/bin/bash")
         }
@@ -2415,6 +2490,7 @@ run "refuses_encoded_text_in_user_data" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           user_data              = base64encode("#!/bin/bash\necho hello")
         }
       }
@@ -2438,6 +2514,7 @@ run "refuses_plain_text_in_user_data_base64" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           user_data_base64       = "#!/bin/bash"
         }
       }
@@ -2461,6 +2538,7 @@ run "refuses_user_data_over_16_kb" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           user_data              = join("", ["#!/bin/bash\n", join("", [for i in range(1024) : "0123456789abcdef"])])
         }
       }
@@ -2484,6 +2562,7 @@ run "refuses_an_unknown_tenancy" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           placement              = { tenancy = "shared" }
         }
       }
@@ -2507,6 +2586,7 @@ run "refuses_an_unknown_shutdown_behaviour" {
           instance_type                        = "t4g.nano"
           vpc_security_group_ids               = ["sg-0123456789abcdef0"]
           iam_instance_profile                 = "role-ldo-tst-web"
+          role                                 = { create = false }
           instance_initiated_shutdown_behavior = "sleep"
         }
       }
@@ -2530,6 +2610,7 @@ run "refuses_two_placement_groups" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           placement              = { group_id = "pg-0123456789abcdef0", group_name = "web" }
         }
       }
@@ -2553,6 +2634,7 @@ run "refuses_hibernation_on_a_plain_volume" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           hibernation            = true
           root_block_device      = { encrypted = false }
         }
@@ -2577,6 +2659,7 @@ run "refuses_a_root_volume_that_does_not_boot" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { volume_type = "st1", volume_size = 500 }
         }
       }
@@ -2600,6 +2683,7 @@ run "refuses_an_unknown_volume_type" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf", ebs = { volume_type = "ssd", volume_size = 10 } }]
         }
       }
@@ -2623,6 +2707,7 @@ run "refuses_a_volume_too_small" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf", ebs = { volume_type = "sc1", volume_size = 100 } }]
         }
       }
@@ -2646,6 +2731,7 @@ run "refuses_iops_under_3000" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { iops = 2000 }
         }
       }
@@ -2669,6 +2755,7 @@ run "refuses_io2_without_iops" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf", ebs = { volume_type = "io2", volume_size = 10 } }]
         }
       }
@@ -2692,6 +2779,7 @@ run "refuses_throughput_on_gp2" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { volume_type = "gp2", throughput = 125 }
         }
       }
@@ -2715,6 +2803,7 @@ run "refuses_a_key_alias" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { kms_key_id = "alias/ebs" }
         }
       }
@@ -2738,6 +2827,7 @@ run "refuses_a_key_on_a_plain_volume" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           root_block_device      = { encrypted = false, kms_key_id = "arn:aws:kms:eu-west-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab" }
         }
       }
@@ -2761,6 +2851,7 @@ run "refuses_a_volume_without_a_size" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf", ebs = {} }]
         }
       }
@@ -2784,6 +2875,7 @@ run "refuses_two_sorts_of_volume" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf" }]
         }
       }
@@ -2807,6 +2899,7 @@ run "refuses_the_root_device_twice" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/xvda", ebs = { volume_size = 10 } }]
         }
       }
@@ -2830,6 +2923,7 @@ run "refuses_a_device_twice" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           block_device_mappings  = [{ device_name = "/dev/sdf", ebs = { volume_size = 10 } }, { device_name = "/dev/sdf", ebs = { volume_size = 20 } }]
         }
       }
@@ -2853,6 +2947,7 @@ run "refuses_termination_protection_on_spot" {
           instance_type           = "t4g.nano"
           vpc_security_group_ids  = ["sg-0123456789abcdef0"]
           iam_instance_profile    = "role-ldo-tst-web"
+          role                    = { create = false }
           instance_market_options = {}
           disable_api_termination = true
         }
@@ -2877,6 +2972,7 @@ run "refuses_tags_for_an_unknown_type" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           tag_specifications     = { snapshot = {} }
         }
       }
@@ -2900,6 +2996,7 @@ run "refuses_an_empty_template_reservation_target" {
           instance_type                      = "t4g.nano"
           vpc_security_group_ids             = ["sg-0123456789abcdef0"]
           iam_instance_profile               = "role-ldo-tst-web"
+          role                               = { create = false }
           capacity_reservation_specification = { capacity_reservation_target = {} }
         }
       }
@@ -2924,6 +3021,7 @@ run "refuses_a_spot_template_with_mixed_instances" {
           instance_type           = "t4g.nano"
           vpc_security_group_ids  = ["sg-0123456789abcdef0"]
           iam_instance_profile    = "role-ldo-tst-web"
+          role                    = { create = false }
           instance_market_options = {}
         }
       }
@@ -2948,6 +3046,7 @@ run "refuses_an_override_with_type_and_requirements" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2971,6 +3070,7 @@ run "refuses_weights_on_some_overrides" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -2994,6 +3094,7 @@ run "refuses_a_weight_of_1000" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3017,6 +3118,7 @@ run "refuses_an_override_template_without_a_name" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3038,6 +3140,7 @@ run "refuses_allowed_and_excluded_types" {
           image_id               = "ami-0123456789abcdef0"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
           instance_requirements  = { memory_mib = { min = 1 }, vcpu_count = { min = 1 }, allowed_instance_types = ["m8g.*"], excluded_instance_types = ["t4g.*"] }
         }
       }
@@ -3063,6 +3166,7 @@ run "refuses_a_warm_pool_with_spot" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3086,6 +3190,7 @@ run "refuses_an_empty_reservation_target" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3109,6 +3214,7 @@ run "refuses_a_healthy_percentage_out_of_range" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3132,6 +3238,7 @@ run "refuses_healthy_percentages_too_far_apart" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3155,6 +3262,7 @@ run "refuses_a_wide_maintenance_policy" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3178,6 +3286,7 @@ run "refuses_checkpoints_out_of_order" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3201,6 +3310,7 @@ run "refuses_a_checkpoint_delay_alone" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3243,6 +3353,7 @@ run "refuses_skip_matching_with_requirements" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3267,6 +3378,7 @@ run "refuses_two_sorts_of_target" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3290,6 +3402,7 @@ run "refuses_an_unknown_traffic_source" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3313,6 +3426,7 @@ run "refuses_an_unknown_health_check" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3336,6 +3450,7 @@ run "refuses_an_unknown_metric" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3359,6 +3474,7 @@ run "refuses_a_lifetime_of_an_hour" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3382,6 +3498,7 @@ run "refuses_an_unknown_termination_policy" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3405,6 +3522,7 @@ run "refuses_an_unknown_process" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3428,6 +3546,7 @@ run "refuses_a_policy_name_with_a_slash" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3451,6 +3570,7 @@ run "refuses_an_unknown_policy_type" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3474,6 +3594,7 @@ run "refuses_a_policy_without_its_settings" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3497,6 +3618,7 @@ run "refuses_a_policy_with_the_settings_of_another" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3520,6 +3642,7 @@ run "refuses_a_step_policy_without_an_adjustment_type" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3543,6 +3666,7 @@ run "refuses_a_cooldown_on_target_tracking" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3566,6 +3690,7 @@ run "refuses_target_tracking_without_a_metric" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3589,6 +3714,7 @@ run "refuses_a_metric_without_a_statistic" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3612,6 +3738,7 @@ run "refuses_an_unknown_predefined_metric" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3635,6 +3762,7 @@ run "refuses_requests_without_a_resource_label" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3658,6 +3786,7 @@ run "refuses_predictive_scaling_without_a_metric" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3681,6 +3810,7 @@ run "refuses_a_schedule_without_a_size" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3704,6 +3834,7 @@ run "refuses_a_schedule_with_a_minimum_over_the_maximum" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3727,6 +3858,7 @@ run "refuses_a_schedule_without_a_time" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3750,6 +3882,7 @@ run "refuses_a_recurrence_of_six_fields" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3773,6 +3906,7 @@ run "refuses_a_local_start_time" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3796,6 +3930,7 @@ run "refuses_a_hook_name_with_a_slash" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3820,6 +3955,7 @@ run "refuses_a_hook_twice" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3843,6 +3979,7 @@ run "refuses_an_unknown_transition" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3866,6 +4003,7 @@ run "refuses_an_unknown_default_result" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }
@@ -3889,6 +4027,7 @@ run "refuses_a_heartbeat_of_a_day" {
           instance_type          = "t4g.nano"
           vpc_security_group_ids = ["sg-0123456789abcdef0"]
           iam_instance_profile   = "role-ldo-tst-web"
+          role                   = { create = false }
         }
       }
     }

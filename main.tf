@@ -1,10 +1,18 @@
-# EC2 Auto Scaling groups keyed by name, each with the launch template it starts instances from. A
-# template made here asks for IMDSv2 only, encrypted disks, no public address and no SSH key, and a
-# change to it replaces the instances a few at a time. Each default can be changed for a group.
+# EC2 Auto Scaling groups keyed by name, each with the launch template it starts instances from, and with
+# a role and an instance profile for them unless one is brought. A template made here asks for IMDSv2
+# only, encrypted disks, no public address and no SSH key, and a change to it replaces the instances a few
+# at a time. Each default can be changed for a group.
 
 locals {
   # The groups whose launch template is made here. The others name one made elsewhere.
   launch_templates = { for name, group in var.autoscaling_groups : name => group.launch_template if group.launch_template != null }
+
+  # Whether a role is made follows from a switch that the caller writes, and never from whether the name
+  # of an instance profile is null.
+  roles = { for name, template in local.launch_templates : name => template.role if template.role.create }
+
+  # The instance profile in each template, made here or brought. Null where there is neither.
+  instance_profiles = { for name, template in local.launch_templates : name => template.role.create ? aws_iam_instance_profile.this[name].name : template.iam_instance_profile }
 
   # A tag that changes at every run would make a new version of the template at every apply, and the
   # new version would replace the instances.
@@ -236,7 +244,7 @@ resource "aws_launch_template" "this" {
   }
 
   dynamic "iam_instance_profile" {
-    for_each = each.value.iam_instance_profile == null ? [] : [each.value.iam_instance_profile]
+    for_each = each.value.role.create || each.value.iam_instance_profile != null ? [local.instance_profiles[each.key]] : []
 
     content {
       arn  = startswith(iam_instance_profile.value, "arn:") ? iam_instance_profile.value : null
@@ -778,6 +786,13 @@ resource "aws_autoscaling_group" "this" {
     update = each.value.timeouts.update
     delete = each.value.timeouts.delete
   }
+
+  # SSM Agent calls Systems Manager when an instance first starts. An agent that is refused then waits
+  # minutes before it tries again.
+  depends_on = [
+    aws_iam_role_policy.this,
+    aws_iam_role_policy_attachment.this,
+  ]
 }
 
 resource "aws_autoscaling_policy" "this" {
@@ -1082,4 +1097,202 @@ resource "aws_autoscaling_lifecycle_hook" "this" {
   notification_metadata   = each.value.notification_metadata
   notification_target_arn = each.value.notification_target_arn
   role_arn                = each.value.role_arn
+}
+
+# --- The role and its instance profile --------------------------------------------------------------
+
+locals {
+  # The names of the inline policies that the module writes itself.
+  session_manager_policy_name = "session-manager"
+  statements_policy_name      = "policy-statements"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "EC2"
+      Effect    = "Allow"
+      Action    = ["sts:AssumeRole"]
+      Principal = { Service = ["ec2.amazonaws.com"] }
+    }]
+  })
+
+  # What SSM Agent calls for Session Manager and nothing else. The managed policy
+  # AmazonSSMManagedInstanceCore also reads every parameter of the account.
+  # https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-create-iam-instance-profile.html
+  session_manager_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid    = "SessionManager"
+      Effect = "Allow"
+      Action = [
+        "ssm:UpdateInstanceInformation", "ssmmessages:CreateControlChannel", "ssmmessages:CreateDataChannel",
+        "ssmmessages:OpenControlChannel", "ssmmessages:OpenDataChannel",
+      ]
+      Resource = ["*"]
+    }]
+  })
+
+  # policy_statements as one policy. Conditions with the same test share its block, which is how IAM
+  # has them.
+  statements_policies = {
+    for name, role in local.roles : name => jsonencode({
+      Version = "2012-10-17"
+      Statement = [
+        for sid, s in role.policy_statements : merge(
+          { Sid = sid, Effect = s.effect },
+          { for key, values in { Action = s.actions, NotAction = s.not_actions, Resource = s.resources, NotResource = s.not_resources } : key => values if values != null },
+          {
+            for conditions in [s.conditions] : "Condition" => {
+              for test in distinct([for c in conditions : c.test]) : test => { for c in conditions : c.variable => c.values if c.test == test }
+            } if length(conditions) > 0
+          }
+        )
+      ]
+    }) if length(role.policy_statements) > 0
+  }
+
+  # What goes on the roles, keyed "<group>/<policy>".
+  inline_policies = merge([
+    for name, role in local.roles : {
+      for policy_name, json in merge(
+        { for json in [local.session_manager_policy] : local.session_manager_policy_name => json if role.session_manager },
+        { for json in [lookup(local.statements_policies, name, null)] : local.statements_policy_name => json if contains(keys(local.statements_policies), name) },
+        role.policies
+      ) : "${name}/${policy_name}" => { group = name, name = policy_name, json = json }
+    }
+  ]...)
+
+  # Keyed by place in the list, because the ARN of a policy made in the same apply is not known at plan.
+  managed_policies = merge([
+    for name, role in local.roles : { for i, arn in role.policy_arns : "${name}/${i}" => { group = name, arn = arn } }
+  ]...)
+}
+
+# inline_policy and managed_policy_arns are left out: the two resources below hold a role's policies.
+# A new name or path makes a new role, which comes before the old one goes so that the launch template can
+# move over to it.
+resource "aws_iam_role" "this" {
+  for_each = local.roles
+
+  name                  = each.value.name != null ? each.value.name : each.key
+  path                  = each.value.path
+  description           = each.value.description != null ? each.value.description : "Role of the instances of the Auto Scaling group ${each.key}."
+  assume_role_policy    = local.assume_role_policy
+  max_session_duration  = each.value.max_session_duration
+  permissions_boundary  = each.value.permissions_boundary
+  force_detach_policies = each.value.force_detach_policies
+
+  tags = merge(var.tags, each.value.tags)
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_iam_role_policy" "this" {
+  for_each = local.inline_policies
+
+  role   = aws_iam_role.this[each.value.group].id
+  name   = each.value.name
+  policy = each.value.json
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_iam_role_policy_attachment" "this" {
+  for_each = local.managed_policies
+
+  role       = aws_iam_role.this[each.value.group].id
+  policy_arn = each.value.arn
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# An instance takes its role through this, which has the role's own name and path.
+resource "aws_iam_instance_profile" "this" {
+  for_each = local.roles
+
+  name = aws_iam_role.this[each.key].name
+  path = each.value.path
+  role = aws_iam_role.this[each.key].name
+
+  tags = merge(var.tags, each.value.tags)
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# --- Who may open a session -------------------------------------------------------------------------
+
+locals {
+  # arn:<partition>:<service>:<Region>:<account id>, taken from each group's own ARN.
+  service_arns = {
+    for name, g in aws_autoscaling_group.this : name => {
+      for service in ["ec2", "ssm"] : service => replace(split(":autoScalingGroup:", g.arn)[0], ":autoscaling:", ":${service}:")
+    }
+  }
+
+  # Each group by its name, and all of them together under a key that no name can have.
+  connect_targets = merge({ for name in keys(var.autoscaling_groups) : name => [name] }, { "/" = keys(var.autoscaling_groups) })
+
+  # The instances of a group come and go, so they are known by the tag that Auto Scaling puts on each one
+  # as it starts. Nobody can write or change a tag whose key begins with aws:.
+  # https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-tagging.html
+  #
+  # A session is opened on an instance with a document. SSM-SessionManagerRunShell is the one that a
+  # start-session without a document name takes, and no other is allowed here, so there is a shell and no
+  # port forwarding.
+  # https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-default-session-document.html
+  connect_policies = {
+    for key, names in local.connect_targets : key => jsonencode({
+      Version = "2012-10-17"
+      Statement = [
+        # Which instances a group has now, for session_commands. This action takes no resource but *.
+        # https://docs.aws.amazon.com/service-authorization/latest/reference/list_amazonec2autoscaling.html
+        {
+          Sid      = "FindInstances"
+          Effect   = "Allow"
+          Action   = ["autoscaling:DescribeAutoScalingGroups"]
+          Resource = ["*"]
+        },
+        {
+          Sid       = "ReachInstances"
+          Effect    = "Allow"
+          Action    = ["ssm:GetConnectionStatus", "ssm:StartSession"]
+          Resource  = distinct([for name in names : "${local.service_arns[name].ec2}:instance/*"])
+          Condition = { StringEquals = { "ssm:resourceTag/aws:autoscaling:groupName" = names } }
+        },
+        {
+          Sid      = "OpenShell"
+          Effect   = "Allow"
+          Action   = ["ssm:StartSession"]
+          Resource = distinct([for name in names : "${local.service_arns[name].ssm}:document/SSM-SessionManagerRunShell"])
+        },
+        # Session Manager tags a session with the id of whoever started it, so nobody gets into the
+        # session of somebody else.
+        # https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-examples.html
+        {
+          Sid       = "UseOwnSessions"
+          Effect    = "Allow"
+          Action    = ["ssm:ResumeSession", "ssm:TerminateSession", "ssmmessages:OpenDataChannel"]
+          Resource  = distinct([for name in names : "${local.service_arns[name].ssm}:session/*"])
+          Condition = { StringEquals = { "ssm:resourceTag/aws:ssmmessages:session-id" = "$${aws:userid}" } }
+        },
+      ]
+    })
+  }
+
+  # Opens a shell on the first instance of a group that is in service. Single quotes only, so that it can
+  # be copied from the output as it is.
+  session_commands = {
+    for name, g in aws_autoscaling_group.this : name => join(" ", [
+      "aws ssm start-session --region ${g.region} --target $(aws autoscaling describe-auto-scaling-groups --region ${g.region}",
+      "--auto-scaling-group-names '${g.name}' --query 'AutoScalingGroups[0].Instances[?LifecycleState==`InService`]|[0].InstanceId' --output text)",
+    ])
+  }
 }

@@ -25,7 +25,7 @@ check "volumes_are_encrypted" {
   }
 }
 
-# A load balancer reaches instances at their private addresses, and a NAT gateway gives them a way out.
+# A load balancer and Session Manager reach instances at their private addresses.
 check "no_public_addresses" {
   assert {
     condition     = alltrue([for t in values(local.launch_templates) : !t.associate_public_ip_address])
@@ -44,8 +44,8 @@ check "no_ssh_keys" {
 # The profile's role is what lets Systems Manager manage the instances.
 check "instances_have_profiles" {
   assert {
-    condition     = alltrue([for t in values(local.launch_templates) : t.iam_instance_profile != null])
-    error_message = "A launch template has no iam_instance_profile, so Systems Manager cannot manage its instances and there is no Session Manager, unless Default Host Management Configuration is on for the account."
+    condition     = alltrue([for t in values(local.launch_templates) : t.role.create || t.iam_instance_profile != null])
+    error_message = "A launch template has role = { create = false } and no iam_instance_profile, so Systems Manager cannot manage its instances and there is no Session Manager, unless Default Host Management Configuration is on for the account."
   }
 }
 

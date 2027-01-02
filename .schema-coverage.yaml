@@ -42,3 +42,15 @@ exclusions:
   - path: aws_launch_template.instance_market_options.spot_options.valid_until
     reason: >-
       It is for persistent requests, which an Auto Scaling group does not take.
+  - path: aws_iam_instance_profile.name_prefix
+    reason: >-
+      The instance profile has the name of its role, so name is always given in full. name_prefix
+      cannot be set together with name.
+  - path: aws_iam_role.name_prefix
+    reason: >-
+      The role is named after the group, or by role.name, so name is always given in full.
+      name_prefix cannot be set together with name.
+  - path: aws_iam_role_policy.name_prefix
+    reason: >-
+      The key of role.policies is the policy's name, so name is always given in full. name_prefix
+      cannot be set together with name.

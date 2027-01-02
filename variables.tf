@@ -8,7 +8,8 @@ variable "autoscaling_groups" {
 
     LAUNCH TEMPLATE: launch_template makes one. It needs an image_id, an instance_type (or
     instance_requirements) and vpc_security_group_ids: there is no default image and no default
-    size. Secure defaults, each of which can be changed for a group:
+    size. The role of the instances and its instance profile are made here, and Session Manager reaches
+    them through no open port. Secure defaults, each of which can be changed for a group:
     - IMDSv2 only: metadata_options has http_tokens = required, a http_put_response_hop_limit of 1,
       which keeps a container on the instance away from the instance's credentials (2 lets it reach
       them), and instance_metadata_tags = disabled. http_endpoint = disabled turns the metadata
@@ -16,8 +17,24 @@ variable "autoscaling_groups" {
     - encrypted disks: the root volume and every volume in block_device_mappings have encrypted =
       true, with the AWS managed key aws/ebs unless kms_key_id gives the ARN of another.
     - no public address: associate_public_ip_address = false, whatever the subnet says.
-    - no SSH key: key_name is unset. Session Manager needs none, only an iam_instance_profile (the
-      profile's name or ARN) whose role has AmazonSSMManagedInstanceCore.
+    - no SSH key: key_name is unset. Session Manager needs none.
+    - a role of their own: role.create = true makes a role that EC2 can assume and the instance profile
+      that holds it, with what Session Manager needs (role.session_manager = true) and nothing else.
+
+    ROLE: launch_template.role. It trusts ec2.amazonaws.com. Add to it with:
+    - policies, a map of name to a policy document as JSON, each an inline policy of the role. This is
+      where a ready policy from another module goes.
+    - policy_statements, keyed by Sid, each with actions or not_actions, resources or not_resources,
+      effect (Allow unless set) and conditions.
+    - policy_arns, a list of managed policies. Add new ones at the end: they are kept by their place.
+    A policy is changed in place, and no instance is replaced. name is the name of the role and of its
+    instance profile, and is the group's unless set. IAM takes 1 to 64 letters, digits and the characters
+    + = , . @ _ and - there, and has one set of names for the whole account, whatever the Region. To
+    change path, change name with it: the new role is made before the old one is deleted.
+    session_manager = false leaves out the policy for Session Manager, for an account where Default Host
+    Management Configuration does that part.
+    Set create = false to bring an instance profile of your own in iam_instance_profile, by its name or
+    its ARN. The output session_manager_policy_json has what its role needs for Session Manager.
 
     root_block_device sets the root volume: volume_size (that of the image when unset), volume_type
     (gp3), iops, throughput, volume_initialization_rate, kms_key_id, delete_on_termination (true)
@@ -198,7 +215,33 @@ variable "autoscaling_groups" {
       }))
 
       iam_instance_profile = optional(string)
-      key_name             = optional(string)
+      role = optional(object({
+        create                = optional(bool, true)
+        session_manager       = optional(bool, true)
+        name                  = optional(string)
+        path                  = optional(string, "/")
+        description           = optional(string)
+        permissions_boundary  = optional(string)
+        max_session_duration  = optional(number, 3600)
+        force_detach_policies = optional(bool, true)
+        policy_arns           = optional(list(string), [])
+        policies              = optional(map(string), {})
+        policy_statements = optional(map(object({
+          effect        = optional(string, "Allow")
+          actions       = optional(list(string))
+          not_actions   = optional(list(string))
+          resources     = optional(list(string))
+          not_resources = optional(list(string))
+          conditions = optional(list(object({
+            test     = string
+            variable = string
+            values   = list(string)
+          })), [])
+        })), {})
+        tags = optional(map(string), {})
+      }), {})
+
+      key_name = optional(string)
       metadata_options = optional(object({
         http_endpoint               = optional(string, "enabled")
         http_protocol_ipv6          = optional(string, "disabled")
@@ -690,6 +733,91 @@ variable "autoscaling_groups" {
   }
 
   validation {
+    condition     = alltrue([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : !(t.role.create && can(length(["${t.iam_instance_profile}/"])))])
+    error_message = "Group ${join(", ", [for name, t in { for name, g in var.autoscaling_groups : name => g.launch_template if g.launch_template != null } : name if t.role.create && can(length(["${t.iam_instance_profile}/"]))])} has iam_instance_profile and the module also makes its role. Add role = { create = false } to keep your own instance profile, or take iam_instance_profile out."
+  }
+
+  validation {
+    condition     = alltrue([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : t.role.create || length(t.role.policy_arns) + length(t.role.policies) + length(t.role.policy_statements) == 0])
+    error_message = "policy_arns, policies and policy_statements are for the role that the module makes. With role.create = false, put them on your own role."
+  }
+
+  validation {
+    condition     = alltrue([for name, t in { for name, g in var.autoscaling_groups : name => g.launch_template if g.launch_template != null } : !t.role.create ? true : can(regex("^[\\w+=,.@-]{1,64}$", t.role.name != null ? t.role.name : name))])
+    error_message = "The name of a role and its instance profile, which is the group's unless role.name is set, must be 1 to 64 letters, digits and the characters + = , . @ _ and -."
+  }
+
+  # IAM takes Worker and worker for the same name.
+  validation {
+    condition     = length(distinct([for name, t in { for name, g in var.autoscaling_groups : name => g.launch_template if g.launch_template != null } : lower(t.role.name != null ? t.role.name : name) if t.role.create])) == length([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : t if t.role.create])
+    error_message = "Two groups would make a role of the same name. IAM does not tell capitals from small letters, so give one of them another role.name."
+  }
+
+  validation {
+    condition     = alltrue([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : can(regex("^/([!-~]+/)?$", t.role.path)) && length(t.role.path) <= 512])
+    error_message = "role.path must begin and end with a forward slash, have no spaces, and be 512 characters or fewer: /, or /service/app/."
+  }
+
+  validation {
+    condition     = alltrue([for name, t in { for name, g in var.autoscaling_groups : name => g.launch_template if g.launch_template != null } : !t.role.create ? true : can(regex("^[\\t\\n\\r\\x{20}-\\x{7E}\\x{A1}-\\x{FF}]{0,1000}$", t.role.description != null ? t.role.description : "Role of the instances of the Auto Scaling group ${name}."))])
+    error_message = "The description of a role, which has the group's name in it unless role.description is set, must be at most 1000 Latin letters, digits, spaces and punctuation marks."
+  }
+
+  validation {
+    condition     = alltrue([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : t.role.max_session_duration >= 3600 && t.role.max_session_duration <= 43200 && floor(t.role.max_session_duration) == t.role.max_session_duration])
+    error_message = "role.max_session_duration must be a whole number of seconds from 3600 (1 hour) to 43200 (12 hours)."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : [for arn in concat(t.role.policy_arns, t.role.permissions_boundary == null ? [] : [t.role.permissions_boundary]) : can(regex("^arn:aws[a-z-]*:iam::(aws|[0-9]{12}):policy/.+$", arn))]]))
+    error_message = "role.policy_arns and role.permissions_boundary take the ARNs of managed policies: arn:aws:iam::aws:policy/<name>, or arn:aws:iam::<account id>:policy/<name>."
+  }
+
+  validation {
+    condition     = alltrue([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : length(distinct(t.role.policy_arns)) == length(t.role.policy_arns)])
+    error_message = "role.policy_arns has the same ARN twice for one group."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : [for name in keys(t.role.policies) : can(regex("^[\\w+=,.@-]{1,128}$", name)) && !contains(["policy-statements", "session-manager"], name)]]))
+    error_message = "Each key of role.policies is the name of an inline policy: 1 to 128 letters, digits and the characters + = , . @ _ and -. policy-statements and session-manager are the names of the module's own."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : [for json in values(t.role.policies) : can(jsondecode(json).Statement)]]))
+    error_message = "Each of role.policies must be a JSON policy document with a Statement: an output of another module, jsonencode, or the json of an aws_iam_policy_document."
+  }
+
+  validation {
+    condition     = alltrue(flatten([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : [for sid, s in t.role.policy_statements : can(regex("^[0-9A-Za-z]+$", sid)) && contains(["Allow", "Deny"], s.effect)]]))
+    error_message = "Each of role.policy_statements is keyed by its Sid, letters and digits only, and its effect is Allow or Deny."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : [
+        for s in values(t.role.policy_statements) : [
+          (length(coalesce(s.actions, [])) > 0) != (length(coalesce(s.not_actions, [])) > 0),
+          (length(coalesce(s.resources, [])) > 0) != (length(coalesce(s.not_resources, [])) > 0),
+        ]
+      ]
+    ]))
+    error_message = "Each of role.policy_statements needs exactly one of actions and not_actions, and exactly one of resources and not_resources."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : [
+        for s in values(t.role.policy_statements) : concat(
+          [for c in s.conditions : c.test != "" && c.variable != "" && length(c.values) > 0],
+          [length(distinct([for c in s.conditions : lower("${c.test} ${c.variable}")])) == length(s.conditions)]
+        )
+      ]
+    ]))
+    error_message = "Each condition of role.policy_statements needs a test, a variable and at least one value, and a statement takes a test and variable once: give all the values in one condition."
+  }
+
+  validation {
     condition     = alltrue([for t in [for g in values(var.autoscaling_groups) : g.launch_template if g.launch_template != null] : contains(["enabled", "disabled"], t.metadata_options.http_endpoint) && contains(["enabled", "disabled"], t.metadata_options.http_protocol_ipv6) && contains(["enabled", "disabled"], t.metadata_options.instance_metadata_tags)])
     error_message = "metadata_options: http_endpoint, http_protocol_ipv6 and instance_metadata_tags must each be enabled or disabled."
   }
@@ -1031,7 +1159,7 @@ variable "region" {
 }
 
 variable "tags" {
-  description = "Tags to apply to the groups, their launch templates, their instances and their volumes. Each one also gets a Name tag: the group's name."
+  description = "Tags to apply to the groups, their launch templates, their instances and their volumes, each of which also gets a Name tag with the group's name, and to the roles and instance profiles made for them."
   type        = map(string)
   default     = {}
   nullable    = false

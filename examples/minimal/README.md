@@ -14,23 +14,28 @@
 
 # Minimal example
 
-**Billed while it exists:** the instance is charged
-[by the second](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-lifecycle.html), with a
-minimum of a minute, and [its root volume](https://aws.amazon.com/ebs/pricing/) as well. Nothing else in it is.
+The smallest call for a group that brings its own instance profile: one `t4g.nano` with Amazon Linux 2023, over
+two private subnets. `role = { create = false }` says that the module makes no role. The environment comes
+from the Terraform workspace (`terraform.workspace`), not a variable. Run it with `just e2e minimal`, which
+applies the stack then always destroys it.
 
-The smallest useful call to this module: a group that keeps one `t4g.nano` with Amazon Linux 2023 running, over two
-private subnets with no way in or out. The VPC and the security group are there to put it in. The environment comes
-from the Terraform workspace (`terraform.workspace`), not a variable. Run it with `just e2e minimal`, which applies the
-stack then always destroys it.
+The role has the output `session_manager_policy_json`, which is what Session Manager needs. The VPC has no way
+in or out and the security group has no rules, so nobody can open a session yet: the
+[easy example](../easy) has the two VPC endpoints for that, and the rule that reaches them.
 
-The apply waits until the instance is in service. An instance that is terminated by hand is replaced by the group.
+**What it costs**, while it exists, in London (`eu-west-2`) in January 2027:
+
+| Item | US dollars an hour |
+|------|--------------------|
+| [One `t4g.nano`](https://aws.amazon.com/ec2/pricing/on-demand/) | 0.0047 |
+| [A `gp3` root volume](https://aws.amazon.com/ebs/pricing/), at 0.0928 a GiB each month, for 8 GiB | 0.0010 |
+| **Together** | **0.0057** |
 
 The image is the one [the public parameter](https://docs.aws.amazon.com/linux/al2023/ug/ec2.html) names today. A
-newer image makes a new version of the launch template at the next apply, and an instance refresh replaces the
-instance: put an image id in `image_id` to stay on one.
+newer image starts an instance refresh at the next apply: give `images` in the `ami` module a name to stay on
+one.
 
-The plan warns that the instances have no instance profile, so there is no Session Manager, which the
-[complete example](../complete) has, and that the VPC has no flow log, which a test VPC can do without.
+The plan warns that the VPC has no flow log, which a test VPC can do without.
 
 [![Terraform Registry](https://img.shields.io/badge/registry-libre--devops-7B42BC?logo=terraform&logoColor=white)](https://registry.terraform.io/namespaces/libre-devops)
 
@@ -61,10 +66,11 @@ data "aws_availability_zones" "available" {
 locals {
   region = lookup(var.regions, var.loc, "eu-west-2")
 
-  vpc_name = "vpc-${var.short}-${var.loc}-${terraform.workspace}-001"
+  role_name = "role-${var.short}-${terraform.workspace}-asg-minimal"
+  vpc_name  = "vpc-${var.short}-${var.loc}-${terraform.workspace}-asg-minimal"
 
   # AWS refuses a name that begins sg-, so this one begins secgrp-.
-  group_name = "secgrp-${var.short}-${var.loc}-${terraform.workspace}-001"
+  group_name = "secgrp-${var.short}-${var.loc}-${terraform.workspace}-asg-minimal"
 }
 
 # Two private subnets in two zones, with no way in or out.
@@ -97,17 +103,29 @@ module "security_group" {
   }
 }
 
-# Minimal call: a group of one instance, required inputs only. The instance takes IMDSv2 only, its disk
-# is encrypted, and it has no public address and no SSH key. AWS replaces it when it fails, and a change
-# of the launch template replaces it as well. The environment comes from the Terraform workspace
-# (terraform.workspace), not a variable.
+# The instance profile has the name of its role.
+module "iam_role" {
+  source  = "libre-devops/iam-role/aws"
+  version = "~> 6.0"
+
+  roles = {
+    (local.role_name) = {
+      description      = "Lets Session Manager reach the instances of the minimal example."
+      trust            = { services = ["ec2.amazonaws.com"] }
+      inline_policies  = { session-manager = { json = module.autoscaling_group.session_manager_policy_json } }
+      instance_profile = true
+    }
+  }
+}
+
+# Minimal call: a group of one instance that brings its own instance profile. AWS replaces the instance
+# when it fails, and a change of the launch template replaces it as well. The environment comes from the
+# Terraform workspace (terraform.workspace), not a variable.
 module "autoscaling_group" {
   source = "../../"
 
   autoscaling_groups = {
-    # The name of a group and of its launch template is unique in an account and Region, and the
-    # complete example has -001.
-    "asg-${var.short}-${var.loc}-${terraform.workspace}-min-001" = {
+    "asg-${var.short}-${var.loc}-${terraform.workspace}-minimal" = {
       min_size            = 1
       max_size            = 1
       vpc_zone_identifier = values(module.vpc.subnet_ids)
@@ -116,6 +134,9 @@ module "autoscaling_group" {
         image_id               = module.ami.ids["AmazonLinux2023"]
         instance_type          = "t4g.nano"
         vpc_security_group_ids = [module.security_group.ids[local.group_name]]
+
+        iam_instance_profile = module.iam_role.instance_profile_names[local.role_name]
+        role                 = { create = false }
       }
     }
   }
@@ -141,6 +162,7 @@ module "autoscaling_group" {
 | ---- | ------ | ------- |
 | <a name="module_ami"></a> [ami](#module\_ami) | libre-devops/ami-calculator/aws | ~> 6.0 |
 | <a name="module_autoscaling_group"></a> [autoscaling\_group](#module\_autoscaling\_group) | ../../ | n/a |
+| <a name="module_iam_role"></a> [iam\_role](#module\_iam\_role) | libre-devops/iam-role/aws | ~> 6.0 |
 | <a name="module_security_group"></a> [security\_group](#module\_security\_group) | libre-devops/security-group/aws | ~> 6.0 |
 | <a name="module_vpc"></a> [vpc](#module\_vpc) | libre-devops/vpc/aws | ~> 6.0 |
 
@@ -163,6 +185,7 @@ module "autoscaling_group" {
 
 | Name | Description |
 | ---- | ----------- |
+| <a name="output_instance_profile_names"></a> [instance\_profile\_names](#output\_instance\_profile\_names) | Map of group name to the name of the instance profile that it brought. |
 | <a name="output_launch_template_latest_versions"></a> [launch\_template\_latest\_versions](#output\_launch\_template\_latest\_versions) | Map of group name to the number of the latest version of its launch template. |
 | <a name="output_names"></a> [names](#output\_names) | Map of group name to name, which is what the aws autoscaling commands take. |
 <!-- END_TF_DOCS -->

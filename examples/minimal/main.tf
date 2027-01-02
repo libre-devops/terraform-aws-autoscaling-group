@@ -21,10 +21,11 @@ data "aws_availability_zones" "available" {
 locals {
   region = lookup(var.regions, var.loc, "eu-west-2")
 
-  vpc_name = "vpc-${var.short}-${var.loc}-${terraform.workspace}-001"
+  role_name = "role-${var.short}-${terraform.workspace}-asg-minimal"
+  vpc_name  = "vpc-${var.short}-${var.loc}-${terraform.workspace}-asg-minimal"
 
   # AWS refuses a name that begins sg-, so this one begins secgrp-.
-  group_name = "secgrp-${var.short}-${var.loc}-${terraform.workspace}-001"
+  group_name = "secgrp-${var.short}-${var.loc}-${terraform.workspace}-asg-minimal"
 }
 
 # Two private subnets in two zones, with no way in or out.
@@ -57,17 +58,29 @@ module "security_group" {
   }
 }
 
-# Minimal call: a group of one instance, required inputs only. The instance takes IMDSv2 only, its disk
-# is encrypted, and it has no public address and no SSH key. AWS replaces it when it fails, and a change
-# of the launch template replaces it as well. The environment comes from the Terraform workspace
-# (terraform.workspace), not a variable.
+# The instance profile has the name of its role.
+module "iam_role" {
+  source  = "libre-devops/iam-role/aws"
+  version = "~> 6.0"
+
+  roles = {
+    (local.role_name) = {
+      description      = "Lets Session Manager reach the instances of the minimal example."
+      trust            = { services = ["ec2.amazonaws.com"] }
+      inline_policies  = { session-manager = { json = module.autoscaling_group.session_manager_policy_json } }
+      instance_profile = true
+    }
+  }
+}
+
+# Minimal call: a group of one instance that brings its own instance profile. AWS replaces the instance
+# when it fails, and a change of the launch template replaces it as well. The environment comes from the
+# Terraform workspace (terraform.workspace), not a variable.
 module "autoscaling_group" {
   source = "../../"
 
   autoscaling_groups = {
-    # The name of a group and of its launch template is unique in an account and Region, and the
-    # complete example has -001.
-    "asg-${var.short}-${var.loc}-${terraform.workspace}-min-001" = {
+    "asg-${var.short}-${var.loc}-${terraform.workspace}-minimal" = {
       min_size            = 1
       max_size            = 1
       vpc_zone_identifier = values(module.vpc.subnet_ids)
@@ -76,6 +89,9 @@ module "autoscaling_group" {
         image_id               = module.ami.ids["AmazonLinux2023"]
         instance_type          = "t4g.nano"
         vpc_security_group_ids = [module.security_group.ids[local.group_name]]
+
+        iam_instance_profile = module.iam_role.instance_profile_names[local.role_name]
+        role                 = { create = false }
       }
     }
   }
