@@ -100,17 +100,17 @@ module "security_group" {
 # session runs through. One zone has them, and the instances of both zones use them.
 module "vpc_endpoint" {
   source  = "libre-devops/vpc-endpoint/aws"
-  version = "~> 6.0"
+  version = "~> 6.1"
 
   region = local.region
   tags   = module.tags.tags
 
-  vpc_endpoints = {
-    for service in ["ssm", "ssmmessages"] : "vpce-${var.short}-${var.loc}-${terraform.workspace}-asg-easy-${service}" => {
+  presets = {
+    session = {
       vpc_id             = module.vpc.ids[local.vpc_name]
-      service            = service
       subnet_ids         = [module.vpc.subnet_ids["${local.vpc_name}/private-a"]]
       security_group_ids = [module.security_group.ids[local.endpoints_group]]
+      services           = ["session-manager"]
     }
   }
 }
